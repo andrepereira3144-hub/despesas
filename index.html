@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Despesas">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Despesas</title>
+<style>
+  :root {
+    --bg:#f5f5f4; --card:#fff; --ink:#1c1917; --muted:#78716c; --line:#e7e5e4;
+    --brand:#0f766e; --brand-soft:#ccfbf1; --warn:#d97706; --bad:#dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0c0a09; --card:#1c1917; --ink:#f5f5f4; --muted:#a8a29e; --line:#292524; --brand-soft:#134e4a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink);
+         padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  header { background:var(--brand); color:#fff; padding:calc(14px + env(safe-area-inset-top)) 16px 14px; }
+  header h1 { margin:0; font-size:18px; font-weight:600; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select, button { font:inherit; }
+  input, select { width:100%; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); }
+  input.big { font-size:28px; font-weight:600; text-align:right; }
+  button { border:0; border-radius:8px; padding:12px 16px; cursor:pointer; }
+  .primary { background:var(--brand); color:#fff; width:100%; margin-top:16px; font-weight:600; }
+  .ghost { background:transparent; color:var(--brand); border:1px solid var(--line); }
+  .danger { background:transparent; color:var(--bad); border:1px solid var(--line); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:8px 12px; border-radius:999px; font-size:14px; }
+  .chip.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--line);
+        display:flex; padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; background:none; color:var(--muted); padding:10px 0 12px; font-size:12px; border-radius:0; }
+  nav button span { display:block; font-size:20px; }
+  nav button.on { color:var(--brand); font-weight:600; }
+  .tab { display:none; } .tab.on { display:block; }
+  .list-item { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--line); }
+  .list-item:last-child { border-bottom:0; }
+  .li-main { min-width:0; }
+  .li-title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .li-sub { font-size:12px; color:var(--muted); }
+  .amount { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; margin-left:12px; }
+  .day { font-size:12px; color:var(--muted); text-transform:uppercase; margin-top:12px; }
+  .total { font-size:32px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); font-size:13px; }
+  .bar { height:8px; background:var(--bg); border-radius:4px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; background:var(--brand); }
+  .bar.warn > div { background:var(--warn); } .bar.over > div { background:var(--bad); }
+  .cat-row { margin:14px 0; }
+  .cat-head { display:flex; justify-content:space-between; font-size:14px; }
+  .months { display:flex; align-items:flex-end; gap:6px; height:120px; margin-top:8px; }
+  .months div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; font-size:11px; color:var(--muted); }
+  .months i { display:block; width:100%; background:var(--brand); border-radius:4px 4px 0 0; min-height:2px; }
+  .months div.cur i { background:var(--warn); }
+  .empty { text-align:center; color:var(--muted); padding:24px 0; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:var(--ink); color:var(--bg);
+           padding:10px 16px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+  dialog { border:0; border-radius:12px; padding:16px; width:min(92vw,420px); background:var(--card); color:var(--ink); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  h2 { font-size:16px; margin:0 0 8px; }
+</style>
+</head>
+<body>
+<header><h1>Despesas</h1></header>
+
+<main>
+  <!-- LANÇAR -->
+  <section id="tab-add" class="tab on">
+    <div class="card">
+      <label for="f-amount">Valor (€)</label>
+      <input id="f-amount" class="big" inputmode="decimal" placeholder="0,00" autocomplete="off">
+      <label>Categoria</label>
+      <div id="f-cats" class="chips"></div>
+      <label for="f-desc">Descrição (opcional)</label>
+      <input id="f-desc" placeholder="ex.: Continente" autocomplete="off">
+      <label for="f-date">Data</label>
+      <input id="f-date" type="date">
+      <button class="primary" id="btn-save">Guardar despesa</button>
+    </div>
+    <div class="card">
+      <h2>Últimas</h2>
+      <div id="recent"></div>
+    </div>
+  </section>
+
+  <!-- MOVIMENTOS -->
+  <section id="tab-list" class="tab">
+    <div class="card">
+      <div class="row">
+        <button class="ghost" id="l-prev" style="flex:0">‹</button>
+        <strong id="l-month" style="text-align:center"></strong>
+        <button class="ghost" id="l-next" style="flex:0">›</button>
+      </div>
+      <label for="l-filter">Filtrar</label>
+      <select id="l-filter"></select>
+    </div>
+    <div class="card"><div id="list"></div></div>
+  </section>
+
+  <!-- RESUMO -->
+  <section id="tab-sum" class="tab">
+    <div class="card">
+      <div class="row">
+        <button class="ghost" id="s-prev" style="flex:0">‹</button>
+        <strong id="s-month" style="text-align:center"></strong>
+        <button class="ghost" id="s-next" style="flex:0">›</button>
+      </div>
+      <div style="margin-top:12px" class="muted">Total do mês</div>
+      <div class="total" id="s-total"></div>
+      <div class="muted" id="s-budget"></div>
+    </div>
+    <div class="card"><h2>Por categoria</h2><div id="s-cats"></div></div>
+    <div class="card"><h2>Últimos 6 meses</h2><div class="months" id="s-months"></div></div>
+  </section>
+
+  <!-- DEFINIÇÕES -->
+  <section id="tab-set" class="tab">
+    <div class="card">
+      <h2>Categorias e orçamento mensal</h2>
+      <p class="muted">Deixa o orçamento vazio se não quiseres limite.</p>
+      <div id="set-cats"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="new-cat" placeholder="Nova categoria">
+        <button class="ghost" id="btn-add-cat" style="flex:0">Adicionar</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Cópias de segurança</h2>
+      <p class="muted">Os dados ficam só neste telemóvel. Faz uma cópia de vez em quando, sobretudo antes de mudares de telemóvel ou limpares o browser.</p>
+      <div class="row"><button class="ghost" id="btn-export-json">Cópia (JSON)</button>
+        <button class="ghost" id="btn-import">Restaurar cópia</button></div>
+      <div class="row" style="margin-top:8px"><button class="ghost" id="btn-export-csv">Exportar CSV (Excel)</button></div>
+      <input type="file" id="file-import" accept=".json,application/json" hidden>
+      <p class="muted" id="last-backup"></p>
+    </div>
+    <div class="card">
+      <button class="danger" id="btn-wipe" style="width:100%">Apagar todos os dados</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="add" class="on"><span>＋</span>Lançar</button>
+  <button data-tab="list"><span>☰</span>Movimentos</button>
+  <button data-tab="sum"><span>Σ</span>Resumo</button>
+  <button data-tab="set"><span>⚙</span>Definições</button>
+</nav>
+
+<dialog id="dlg-edit">
+  <h2>Editar despesa</h2>
+  <label>Valor (€)</label><input id="e-amount" inputmode="decimal">
+  <label>Categoria</label><select id="e-cat"></select>
+  <label>Descrição</label><input id="e-desc">
+  <label>Data</label><input id="e-date" type="date">
+  <div class="row" style="margin-top:16px">
+    <button class="danger" id="e-del">Apagar</button>
+    <button class="ghost" id="e-cancel">Cancelar</button>
+    <button class="primary" id="e-save" style="margin:0">Guardar</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- Dados ---------- */
+const KEY = "despesas.v1";
+const DEFAULT_CATS = ["Supermercado","Casa","Transportes","Restaurantes","Saúde","Educação","Lazer","Compras","Outros"];
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.items)) return { cats: d.cats || DEFAULT_CATS.map(n => ({ name:n, budget:null })), items: d.items, lastBackup: d.lastBackup || null };
+  } catch (e) {}
+  return { cats: DEFAULT_CATS.map(n => ({ name:n, budget:null })), items: [], lastBackup: null };
+}
+let db = load();
+function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
+
+// Pede ao browser para não apagar os dados automaticamente
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+/* ---------- Utilitários ---------- */
+const $ = s => document.querySelector(s);
+const eur = v => v.toLocaleString("pt-PT", { style:"currency", currency:"EUR" });
+const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const ym = iso => iso.slice(0,7);
+const parseAmount = s => { const v = parseFloat(String(s).replace(/\s/g,"").replace(",", ".")); return isFinite(v) ? Math.round(v*100)/100 : NaN; };
+const monthName = k => { const [y,m] = k.split("-").map(Number); const s = new Date(y, m-1, 1).toLocaleDateString("pt-PT", { month:"long", year:"numeric" }); return s[0].toUpperCase() + s.slice(1); };
+const shiftMonth = (k, n) => { const [y,m] = k.split("-").map(Number); const d = new Date(y, m-1+n, 1); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1800); }
+function sortedItems() { return [...db.items].sort((a,b) => b.date.localeCompare(a.date) || b.created - a.created); }
+
+/* ---------- Navegação ---------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
+  render();
+});
+
+/* ---------- Lançar ---------- */
+let selCat = null;
+function renderCatChips() {
+  if (!db.cats.some(c => c.name === selCat)) selCat = db.cats[0]?.name || null;
+  $("#f-cats").innerHTML = db.cats.map(c => `<button class="chip ${c.name===selCat?"on":""}" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join("");
+  $("#f-cats").querySelectorAll(".chip").forEach(b => b.onclick = () => { selCat = b.dataset.c; renderCatChips(); });
+}
+$("#f-date").value = todayISO();
+$("#btn-save").onclick = () => {
+  const amount = parseAmount($("#f-amount").value);
+  if (!(amount > 0)) { toast("Indica um valor válido"); $("#f-amount").focus(); return; }
+  if (!selCat) { toast("Escolhe uma categoria"); return; }
+  db.items.push({ id: uid(), date: $("#f-date").value || todayISO(), amount, cat: selCat, desc: $("#f-desc").value.trim(), created: Date.now() });
+  save();
+  $("#f-amount").value = ""; $("#f-desc").value = "";
+  toast("Guardado: " + eur(amount));
+  render();
+};
+
+function itemRow(it) {
+  return `<div class="list-item" data-id="${it.id}">
+    <div class="li-main"><div class="li-title">${esc(it.desc || it.cat)}</div>
+    <div class="li-sub">${esc(it.cat)} · ${new Date(it.date+"T00:00").toLocaleDateString("pt-PT")}</div></div>
+    <div class="amount">${eur(it.amount)}</div></div>`;
+}
+function bindRows(container) { container.querySelectorAll(".list-item").forEach(r => r.onclick = () => openEdit(r.dataset.id)); }
+
+function renderRecent() {
+  const items = sortedItems().slice(0, 5);
+  $("#recent").innerHTML = items.length ? items.map(itemRow).join("") : `<div class="empty">Ainda sem despesas</div>`;
+  bindRows($("#recent"));
+}
+
+/* ---------- Movimentos ---------- */
+let listMonth = ym(todayISO());
+$("#l-prev").onclick = () => { listMonth = shiftMonth(listMonth, -1); render(); };
+$("#l-next").onclick = () => { listMonth = shiftMonth(listMonth, 1); render(); };
+$("#l-filter").onchange = render;
+function renderList() {
+  $("#l-month").textContent = monthName(listMonth);
+  const f = $("#l-filter"), cur = f.value;
+  f.innerHTML = `<option value="">Todas as categorias</option>` + db.cats.map(c => `<option>${esc(c.name)}</option>`).join("");
+  f.value = cur;
+  const items = sortedItems().filter(i => ym(i.date) === listMonth && (!f.value || i.cat === f.value));
+  if (!items.length) { $("#list").innerHTML = `<div class="empty">Sem movimentos</div>`; return; }
+  let html = "", lastDay = "";
+  for (const it of items) {
+    if (it.date !== lastDay) {
+      lastDay = it.date;
+      const dayTotal = items.filter(i => i.date === it.date).reduce((s,i) => s + i.amount, 0);
+      html += `<div class="day">${new Date(it.date+"T00:00").toLocaleDateString("pt-PT",{ weekday:"short", day:"numeric", month:"short" })} · ${eur(dayTotal)}</div>`;
+    }
+    html += itemRow(it);
+  }
+  const total = items.reduce((s,i) => s + i.amount, 0);
+  html += `<div class="list-item"><strong>Total</strong><div class="amount">${eur(total)}</div></div>`;
+  $("#list").innerHTML = html;
+  bindRows($("#list"));
+}
+
+/* ---------- Resumo ---------- */
+let sumMonth = ym(todayISO());
+$("#s-prev").onclick = () => { sumMonth = shiftMonth(sumMonth, -1); render(); };
+$("#s-next").onclick = () => { sumMonth = shiftMonth(sumMonth, 1); render(); };
+function renderSummary() {
+  $("#s-month").textContent = monthName(sumMonth);
+  const items = db.items.filter(i => ym(i.date) === sumMonth);
+  const total = items.reduce((s,i) => s + i.amount, 0);
+  $("#s-total").textContent = eur(total);
+  const budgetTotal = db.cats.reduce((s,c) => s + (c.budget || 0), 0);
+  $("#s-budget").textContent = budgetTotal ? `Orçamento: ${eur(budgetTotal)} · ${total <= budgetTotal ? "disponível " + eur(budgetTotal - total) : "excedido em " + eur(total - budgetTotal)}` : "";
+
+  const byCat = {};
+  items.forEach(i => byCat[i.cat] = (byCat[i.cat] || 0) + i.amount);
+  const names = [...new Set([...db.cats.filter(c => c.budget).map(c => c.name), ...Object.keys(byCat)])];
+  const max = Math.max(1, ...Object.values(byCat));
+  names.sort((a,b) => (byCat[b]||0) - (byCat[a]||0));
+  $("#s-cats").innerHTML = names.length ? names.map(n => {
+    const v = byCat[n] || 0, b = db.cats.find(c => c.name === n)?.budget;
+    const pct = b ? Math.min(100, v / b * 100) : v / max * 100;
+    const cls = b ? (v > b ? "over" : v > b * 0.8 ? "warn" : "") : "";
+    return `<div class="cat-row"><div class="cat-head"><span>${esc(n)}</span>
+      <span class="amount">${eur(v)}${b ? ` <span class="muted">/ ${eur(b)}</span>` : ""}</span></div>
+      <div class="bar ${cls}"><div style="width:${pct}%"></div></div></div>`;
+  }).join("") : `<div class="empty">Sem despesas neste mês</div>`;
+
+  const months = [...Array(6)].map((_, i) => shiftMonth(sumMonth, i - 5));
+  const totals = months.map(m => db.items.filter(i => ym(i.date) === m).reduce((s,i) => s + i.amount, 0));
+  const mx = Math.max(1, ...totals);
+  $("#s-months").innerHTML = months.map((m, i) => {
+    const lbl = new Date(m + "-01T00:00").toLocaleDateString("pt-PT", { month:"short" }).replace(".", "");
+    return `<div class="${m===sumMonth?"cur":""}" title="${eur(totals[i])}"><span>${totals[i] ? Math.round(totals[i]) : ""}</span>
+      <i style="height:${totals[i] / mx * 80}%"></i>${lbl}</div>`;
+  }).join("");
+}
+
+/* ---------- Definições ---------- */
+function renderSettings() {
+  $("#set-cats").innerHTML = db.cats.map((c, i) => `
+    <div class="row" style="margin-top:8px">
+      <input value="${esc(c.name)}" data-i="${i}" data-f="name">
+      <input value="${c.budget ?? ""}" data-i="${i}" data-f="budget" inputmode="decimal" placeholder="Orçamento €" style="flex:0 0 120px">
+      <button class="danger" data-del="${i}" style="flex:0">✕</button>
+    </div>`).join("");
+  $("#set-cats").querySelectorAll("input").forEach(inp => inp.onchange = () => {
+    const c = db.cats[inp.dataset.i];
+    if (inp.dataset.f === "name") {
+      const nv = inp.value.trim();
+      if (!nv || db.cats.some(x => x !== c && x.name === nv)) { toast("Nome inválido ou repetido"); renderSettings(); return; }
+      db.items.forEach(it => { if (it.cat === c.name) it.cat = nv; });
+      if (selCat === c.name) selCat = nv;
+      c.name = nv;
+    } else {
+      const v = parseAmount(inp.value);
+      c.budget = v > 0 ? v : null;
+    }
+    save(); render();
+  });
+  $("#set-cats").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const c = db.cats[b.dataset.del];
+    const n = db.items.filter(i => i.cat === c.name).length;
+    if (n && !confirm(`"${c.name}" tem ${n} despesa(s). Elas passam para "Outros". Continuar?`)) return;
+    db.cats.splice(b.dataset.del, 1);
+    if (n) {
+      if (!db.cats.some(x => x.name === "Outros")) db.cats.push({ name:"Outros", budget:null });
+      db.items.forEach(i => { if (i.cat === c.name) i.cat = "Outros"; });
+    }
+    save(); render();
+  });
+  $("#last-backup").textContent = db.lastBackup ? "Última cópia: " + new Date(db.lastBackup).toLocaleString("pt-PT") : "Ainda não fizeste nenhuma cópia.";
+}
+$("#btn-add-cat").onclick = () => {
+  const n = $("#new-cat").value.trim();
+  if (!n || db.cats.some(c => c.name === n)) { toast("Nome inválido ou repetido"); return; }
+  db.cats.push({ name:n, budget:null }); $("#new-cat").value = ""; save(); render();
+};
+
+function download(name, content, type) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("#btn-export-json").onclick = () => {
+  db.lastBackup = Date.now(); save();
+  download(`despesas-${todayISO()}.json`, JSON.stringify(db, null, 1), "application/json");
+  renderSettings();
+};
+$("#btn-export-csv").onclick = () => {
+  // ; como separador e vírgula decimal, para abrir direto no Excel PT
+  const rows = [["Data","Categoria","Descrição","Valor"]].concat(
+    sortedItems().map(i => [i.date, i.cat, i.desc, i.amount.toFixed(2).replace(".", ",")]));
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  download(`despesas-${todayISO()}.csv`, "﻿" + csv, "text/csv");
+};
+$("#btn-import").onclick = () => $("#file-import").click();
+$("#file-import").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.items) || !Array.isArray(d.cats)) throw 0;
+    if (!confirm(`Restaurar ${d.items.length} despesas? Os dados atuais deste telemóvel são substituídos.`)) return;
+    db = { cats: d.cats, items: d.items, lastBackup: d.lastBackup || null }; save(); render(); toast("Cópia restaurada");
+  } catch { toast("Ficheiro inválido"); }
+  e.target.value = "";
+};
+$("#btn-wipe").onclick = () => {
+  if (!confirm("Apagar TODAS as despesas e categorias deste telemóvel?")) return;
+  if (!confirm("Tens a certeza? Não dá para desfazer.")) return;
+  localStorage.removeItem(KEY); db = load(); render(); toast("Dados apagados");
+};
+
+/* ---------- Editar ---------- */
+let editId = null;
+function openEdit(id) {
+  const it = db.items.find(i => i.id === id); if (!it) return;
+  editId = id;
+  $("#e-cat").innerHTML = db.cats.map(c => `<option>${esc(c.name)}</option>`).join("");
+  $("#e-amount").value = String(it.amount).replace(".", ",");
+  $("#e-cat").value = it.cat; $("#e-desc").value = it.desc; $("#e-date").value = it.date;
+  $("#dlg-edit").showModal();
+}
+$("#e-cancel").onclick = () => $("#dlg-edit").close();
+$("#e-save").onclick = () => {
+  const it = db.items.find(i => i.id === editId);
+  const v = parseAmount($("#e-amount").value);
+  if (!(v > 0)) { toast("Valor inválido"); return; }
+  Object.assign(it, { amount:v, cat:$("#e-cat").value, desc:$("#e-desc").value.trim(), date:$("#e-date").value || it.date });
+  save(); $("#dlg-edit").close(); render();
+};
+$("#e-del").onclick = () => {
+  if (!confirm("Apagar esta despesa?")) return;
+  db.items = db.items.filter(i => i.id !== editId); save(); $("#dlg-edit").close(); render();
+};
+
+/* ---------- Arranque ---------- */
+function render() { renderCatChips(); renderRecent(); renderList(); renderSummary(); renderSettings(); }
+render();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
