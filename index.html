@@ -175,7 +175,7 @@
       <div class="grid2" style="margin-top:8px">
         <select id="mv-type">
           <option value="">Todos os tipos</option><option value="d">Despesas</option><option value="r">Receitas</option>
-          <option value="t">Transferências</option><option value="rec">Recebimentos de calotes</option><option value="aj">Acertos de saldo</option>
+          <option value="t">Transferências</option><option value="rec">Recebimentos de calotes</option><option value="aj">Acertos e valorizações</option>
         </select>
         <select id="mv-acc"></select>
       </div>
@@ -190,7 +190,7 @@
     <div class="card">
       <h3>Saldos</h3>
       <div id="c-acc"></div>
-      <div class="actions"><button class="btn" id="c-transf">⇄ Transferência</button><button class="btn" id="c-adjust">≈ Acertar saldo</button></div>
+      <div class="actions"><button class="btn" id="c-transf">⇄ Transferência</button><button class="btn" id="c-adjust">≈ Acertar saldo / valor</button></div>
     </div>
     <div class="card">
       <div class="head" style="margin-bottom:6px"><h3 style="margin:0">Devem-me</h3><b class="num c-amber" id="c-rec-total"></b></div>
@@ -241,9 +241,8 @@
     <div class="head"><div><h2>Definições</h2></div></div>
     <div class="card">
       <h3>Contas</h3>
-      <div class="sub" style="margin-bottom:10px">Ícone · nome · saldo inicial (€) · tipo (banco, caixa, app) e a data a que esse saldo se refere. Só contam para o saldo os movimentos a partir dessa data.</div>
+      <div class="sub" style="margin-bottom:10px">Em cada grupo, adiciona as subcontas: ícone · nome · saldo inicial (€) e a data a que esse saldo se refere. Só contam para o saldo os movimentos a partir dessa data.</div>
       <div id="d-acc"></div>
-      <button class="btn" id="d-add-acc" style="width:100%">+ Nova conta</button>
     </div>
     <div class="card">
       <h3>Categorias de despesa</h3>
@@ -336,8 +335,8 @@
 
 <!-- Acerto de saldo -->
 <dialog id="dlg-adj">
-  <h3>Acertar saldo</h3>
-  <div class="sub">Indica quanto a conta tem realmente. A diferença fica registada como acerto (não conta como receita nem despesa).</div>
+  <h3>Acertar saldo / atualizar valor</h3>
+  <div class="sub">Indica quanto a conta tem realmente (ou quanto vale hoje, no caso de investimentos). A diferença fica registada como acerto ou valorização e não conta como receita nem despesa.</div>
   <label>Conta</label><select id="a-acc"></select>
   <div class="sub" id="a-cur" style="margin-top:6px"></div>
   <label>Saldo real (€)</label><input id="a-real" class="big" inputmode="decimal" placeholder="0,00">
@@ -369,7 +368,7 @@ function defaults() {
   return {
     version: 3,
     accounts: [
-      { id:"acc1", name:"Conta principal", icon:"🏦", kind:"banco", initial:0, initialDate:todayISO(), def:true },
+      { id:"acc1", name:"Banco principal", icon:"🏦", kind:"banco", initial:0, initialDate:todayISO(), def:true },
       { id:"acc2", name:"Caixa casa", icon:"💶", kind:"caixa", initial:0, initialDate:todayISO(), def:false }
     ],
     expCats: [
@@ -458,7 +457,8 @@ const colorOf = name => COLORS[Math.max(0, db.expCats.findIndex(c => c.name === 
 const accById = id => db.accounts.find(a => a.id === id);
 const accName = id => accById(id)?.name || "(conta apagada)";
 const defAcc = () => (db.accounts.find(a => a.def) || db.accounts[0])?.id;
-const accOptions = sel => db.accounts.map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.icon)} ${esc(a.name)}</option>`).join("");
+const accOptions = sel => Object.keys(KINDS).map(k => { const l = db.accounts.filter(a => kindOf(a) === k); return l.length ?
+  `<optgroup label="${KINDS[k].n}">` + l.map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.icon)} ${esc(a.name)}</option>`).join("") + `</optgroup>` : ""; }).join("");
 const thirdSum = it => round((it.thirds || []).reduce((s, t) => s + t.v, 0));
 const byId = id => db.items.find(i => i.id === id);
 const sortItems = a => [...a].sort((x, y) => y.date.localeCompare(x.date) || (y.created || 0) - (x.created || 0));
@@ -505,7 +505,13 @@ function balance(accId, upTo) {
   return round(b);
 }
 
-const KINDS = { banco:{ n:"Bancos", c:"#2563eb" }, caixa:{ n:"Dinheiro / caixa", c:"#d97706" }, app:{ n:"Apps e carteiras", c:"#7c3aed" }, outro:{ n:"Outros", c:"#64748b" } };
+// Grupos de contas: cada conta é uma "subconta" de um grupo
+const KINDS = { banco:{ n:"Contas bancárias", c:"#2563eb", icon:"🏦", hint:"ex.: Bankinter, CGD, conta poupança" },
+                invest:{ n:"Contas de investimento", c:"#059669", icon:"📈", hint:"ex.: PPR, certificados de aforro, corretora" },
+                caixa:{ n:"Dinheiro / caixa", c:"#d97706", icon:"💶", hint:"ex.: caixa casa, carteira" },
+                app:{ n:"Apps e carteiras digitais", c:"#7c3aed", icon:"📱", hint:"ex.: Revolut, MB Way, PayPal" },
+                outro:{ n:"Outras", c:"#64748b", icon:"💳", hint:"" } };
+const kindOf = a => KINDS[a.kind] ? a.kind : "banco";
 const monthEnd = (y = selY, m = selM) => { const d = new Date(y, m, 0); return `${y}-${String(m).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 function people() {
   const s = new Set(db.tags);
@@ -581,7 +587,7 @@ function renderMensal() {
   const end = monthEnd(), prevEnd = selM === 1 ? monthEnd(selY - 1, 12) : monthEnd(selY, selM - 1);
   const accs = db.accounts.map(a => ({ a, b:balance(a.id, end), p:balance(a.id, prevEnd) }));
   const tot = round(accs.reduce((s, x) => s + x.b, 0)), totP = round(accs.reduce((s, x) => s + x.p, 0)), varM = round(tot - totP);
-  const kinds = Object.keys(KINDS).map(k => ({ k, list:accs.filter(x => (x.a.kind || "banco") === k) })).filter(g => g.list.length);
+  const kinds = Object.keys(KINDS).map(k => ({ k, list:accs.filter(x => kindOf(x.a) === k) })).filter(g => g.list.length);
   const recOpen = round(receivables().filter(r => r.date <= end).reduce((s, r) => s + r.open, 0));
   $("#m-cash-title").textContent = `Onde está o dinheiro · fim de ${MONTHS[selM-1]}`;
   $("#m-cash").innerHTML = donut(kinds.map(g => ({ v:Math.max(0, g.list.reduce((s, x) => s + x.b, 0)), color:KINDS[g.k].c })),
@@ -668,7 +674,8 @@ function mvHtml(it) {
   } else if (it.type === "wo") {
     icon = "✕"; title = `Calote perdida — ${it.person}`; line1 = "Passou a despesa tua"; amount = eur(it.amount); cls = "c-red";
   } else if (it.type === "aj") {
-    icon = "≈"; title = "Acerto de saldo"; line1 = esc(accName(it.acc));
+    const inv = kindOf(accById(it.acc) || {}) === "invest";
+    icon = inv ? "📈" : "≈"; title = inv ? (it.amount >= 0 ? "Valorização" : "Desvalorização") : "Acerto de saldo"; line1 = esc(accName(it.acc));
     amount = (it.amount >= 0 ? "+" : "−") + eur(Math.abs(it.amount)); cls = "";
   }
   return `<div class="mv" data-id="${it.id}"><div class="ic">${icon}</div>
@@ -709,10 +716,13 @@ const openPeople = new Set();
 $("#c-show-closed").onchange = () => renderContas();
 function renderContas() {
   let total = 0;
-  $("#c-acc").innerHTML = db.accounts.map(a => { const b = balance(a.id); total += b;
-    return `<div class="row"><div><b>${esc(a.icon)} ${esc(a.name)}</b><div class="sub">Saldo inicial ${eur(a.initial || 0)} em ${fmtDate(a.initialDate)}</div></div>
-      <span class="num ${b < 0 ? "c-red" : ""}">${eur(b)}</span></div>`; }).join("") +
-    `<div class="row"><b>Total</b><b class="num">${eur(round(total))}</b></div>`;
+  $("#c-acc").innerHTML = Object.keys(KINDS).map(k => {
+    const l = db.accounts.filter(a => kindOf(a) === k); if (!l.length) return "";
+    const bs = l.map(a => ({ a, b:balance(a.id) })), st = round(bs.reduce((s, x) => s + x.b, 0)); total += st;
+    return `<div class="row" style="display:block;padding-bottom:4px"><div style="display:flex;justify-content:space-between"><b><span class="legend-dot" style="background:${KINDS[k].c}"></span>${KINDS[k].n}</b><b class="num">${eur(st)}</b></div>` +
+      bs.map(x => `<div style="display:flex;justify-content:space-between;padding:8px 0 4px 18px"><div>${esc(x.a.icon)} ${esc(x.a.name)}<div class="sub">Saldo inicial ${eur(x.a.initial || 0)} em ${fmtDate(x.a.initialDate)}</div></div>
+        <span class="num ${x.b < 0 ? "c-red" : ""}">${eur(x.b)}</span></div>`).join("") + `</div>`;
+  }).join("") + `<div class="row"><b>Total</b><b class="num">${eur(round(total))}</b></div>`;
 
   const showClosed = $("#c-show-closed").checked;
   const recs = receivables();
@@ -787,7 +797,7 @@ $("#a-save").onclick = () => {
   const diff = round(real - balance(acc));
   if (!diff) { toast("O saldo já está certo"); $("#dlg-adj").close(); return; }
   db.items.push({ id:uid(), type:"aj", date:todayISO(), acc, amount:diff, created:Date.now() });
-  save(); $("#dlg-adj").close(); render(true); toast(`Acerto de ${eurRaw(diff)} registado`);
+  save(); $("#dlg-adj").close(); render(true); toast(`${kindOf(accById(acc)) === "invest" ? (diff > 0 ? "Valorização" : "Desvalorização") : "Acerto"} de ${eurRaw(diff)} registado`);
 };
 
 /* ============================================================
@@ -1022,13 +1032,21 @@ function removeCat(type, list, idx) {
     renameInItems(type, c.name, "Outros"); }
   save(); render();
 }
-function renderDef() {
-  $("#d-acc").innerHTML = db.accounts.map((a, i) => `<div class="set-cat" data-i="${i}">
+function accRow(a, i) { return `<div class="set-cat" data-i="${i}">
     <div class="top"><input data-f="icon" value="${esc(a.icon)}" maxlength="4"><input data-f="name" value="${esc(a.name)}">
       <input data-f="initial" inputmode="decimal" placeholder="Saldo €" value="${amtStr(a.initial || 0)}"><button class="btn-danger" data-del>✕</button></div>
-    <div class="opts"><select data-f="kind" style="width:auto;padding:6px 8px">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${(a.kind || "banco") === k ? "selected" : ""}>${v.n}</option>`).join("")}</select><span>Saldo em</span><input type="date" data-f="initialDate" value="${a.initialDate}" style="width:auto;padding:6px 8px">
-      <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="defacc" data-f="def" ${a.def ? "checked" : ""}> Conta por defeito</label></div>
-  </div>`).join("");
+    <div class="opts"><span>Saldo em</span><input type="date" data-f="initialDate" value="${a.initialDate}" style="width:auto;padding:6px 8px">
+      <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="defacc" data-f="def" ${a.def ? "checked" : ""}> Conta por defeito</label>
+      <select data-f="kind" style="width:auto;padding:6px 8px">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${kindOf(a) === k ? "selected" : ""}>Mover para: ${v.n}</option>`).join("")}</select></div>
+  </div>`; }
+function renderDef() {
+  $("#d-acc").innerHTML = Object.keys(KINDS).filter(k => k !== "outro" || db.accounts.some(a => kindOf(a) === k)).map(k => {
+    const l = db.accounts.map((a, i) => ({ a, i })).filter(x => kindOf(x.a) === k);
+    return `<div style="margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center"><b><span class="legend-dot" style="background:${KINDS[k].c}"></span>${KINDS[k].n}</b>
+      <button class="btn btn-sm" data-add-acc="${k}">+ Subconta</button></div>` +
+      (l.map(({ a, i }) => accRow(a, i)).join("") || `<div class="sub" style="margin:0 0 8px 18px">Sem subcontas. ${KINDS[k].hint}</div>`);
+  }).join("");
+
   $("#d-exp").innerHTML = db.expCats.map((c, i) => `<div class="set-cat" data-i="${i}">
     <div class="top"><input data-f="icon" value="${esc(c.icon)}" maxlength="4"><input data-f="name" value="${esc(c.name)}">
       <input data-f="est" inputmode="decimal" placeholder="Estim. €" value="${c.est == null ? "" : amtStr(c.est)}"><button class="btn-danger" data-del>✕</button></div>
@@ -1049,7 +1067,7 @@ $("#d-acc").addEventListener("change", e => {
   if (f === "initialDate") a.initialDate = e.target.value || todayISO();
   if (f === "kind") a.kind = e.target.value;
   if (f === "def") db.accounts.forEach(x => x.def = x === a);
-  save(); render(true);
+  save(); render(f !== "kind");
 });
 $("#d-acc").addEventListener("click", e => {
   if (!e.target.closest("[data-del]")) return;
@@ -1059,7 +1077,8 @@ $("#d-acc").addEventListener("click", e => {
   if (!confirm(`Apagar a conta "${a.name}"?`)) return;
   db.accounts.splice(i, 1); if (!db.accounts.some(x => x.def)) db.accounts[0].def = true; save(); render();
 });
-$("#d-add-acc").onclick = () => { db.accounts.push({ id:uid(), name:"Nova conta", icon:"💳", kind:"app", initial:0, initialDate:todayISO(), def:false }); save(); render(); };
+$("#d-acc").addEventListener("click", e => { const b = e.target.closest("[data-add-acc]"); if (!b) return; const k = b.dataset.addAcc;
+  db.accounts.push({ id:uid(), name:"Nova subconta", icon:KINDS[k].icon, kind:k, initial:0, initialDate:todayISO(), def:false }); save(); render(); });
 $("#d-exp").addEventListener("change", e => {
   const c = db.expCats[e.target.closest(".set-cat").dataset.i], f = e.target.dataset.f;
   if (f === "name") { const v = e.target.value.trim();
